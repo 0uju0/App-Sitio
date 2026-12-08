@@ -51,7 +51,7 @@ summary{cursor:pointer;color:#3F6B3A;font-size:13.5px;padding:4px 0}details{marg
 <div id="app"></div><nav id="nav" hidden></nav><div id="toast" role="status"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut,deleteUser,reauthenticateWithPopup,setPersistence,browserLocalPersistence} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getAuth,initializeAuth,inMemoryPersistence,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut,deleteUser,reauthenticateWithPopup,setPersistence,browserLocalPersistence,signInWithEmailAndPassword,createUserWithEmailAndPassword,updateProfile,updatePassword,EmailAuthProvider,reauthenticateWithCredential} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {initializeAppCheck,ReCaptchaV3Provider} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js";
 import {arrayUnion,terminate,clearIndexedDbPersistence,where,getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,setDoc,getDoc,getDocs,increment,writeBatch,query,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
@@ -75,6 +75,17 @@ let db;try{db=initializeFirestore(fb,{localCache:persistentLocalCache({tabManage
 const XP_ATIVO=false;
 /* Nome do aplicativo, mostrado nas telas de abertura e de entrada. */
 const APP_NOME='Meu Sítio';
+/* Login com usuário e senha: o usuário vira um e-mail interno (nunca recebe mensagens). */
+const USR_DOM='usuarios.sitio-bom-jesus.firebaseapp.com';
+const usrEmail=u=>u+'@'+USR_DOM;
+const ehUsr=e=>String(e||'').toLowerCase().endsWith('@'+USR_DOM);
+const usrDe=e=>String(e||'').split('@')[0];
+const usrLimpo=u=>String(u||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,'.');
+const contaTxt=e=>ehUsr(e)?'usuário: '+usrDe(e):(e||'');
+/* app secundário: cria o acesso de outra pessoa sem desconectar o dono */
+let cadAuth=null,cadDb=null;
+function cadastro(){if(!cadAuth){const a=initializeApp(firebaseConfig,'cadastro');cadAuth=initializeAuth(a,{persistence:inMemoryPersistence});cadDb=getFirestore(a)}return{cadAuth,cadDb}}
+const ERR_AUTH={'auth/invalid-credential':'Usuário ou senha incorretos','auth/wrong-password':'Usuário ou senha incorretos','auth/user-not-found':'Usuário ou senha incorretos','auth/invalid-email':'Usuário inválido','auth/too-many-requests':'Muitas tentativas. Espere alguns minutos','auth/operation-not-allowed':'O login por usuário e senha ainda não foi ligado no Firebase','auth/email-already-in-use':'Esse usuário já existe. Escolha outro','auth/weak-password':'A senha precisa ter pelo menos 6 caracteres','auth/network-request-failed':'Sem internet. Tente de novo'};
 
 /* ---------- utilidades ---------- */
 const DAY=864e5,$=s=>document.querySelector(s);
@@ -333,8 +344,48 @@ let splashOk=false;setTimeout(()=>{splashOk=true;render()},1600);
 const splash=m=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;min-height:84dvh">${island(PLOTS,250)}<div style="text-align:center"><h1>${esc(APP_NOME)}</h1><div class="m">${esc(m)}</div></div><div class="c"><h2>Dica do sítio</h2><div class="m" style="color:#1F3B2B">${esc(DICA)}</div></div></div>`;
 
 /* ---------- fichas técnicas (referência geral; confirme com a assistência técnica local) ---------- */
-const TFICHA={p:'Cultura',f:'Fruteira',c:'Cogumelo',a:'Ave',q:'Aquático'};
+const TFICHA={p:'Cultura',f:'Fruteira',g:'Agroflorestal',c:'Cogumelo',a:'Ave',q:'Aquático'};
 const FICHAS=[
+/* ===== agroflorestais e nativas (vêm antes, para o guandu não cair na ficha do feijão) ===== */
+{n:'Cacau',sc:'Theobroma cacao',t:'g',es:'medio',re:/cacau|cacaueiro/,x:'Árvore de sub-bosque que produz bem à meia-sombra. É uma das culturas mais tradicionais de agrofloresta no Espírito Santo, plantada sob árvores maiores (cabruca).',
+ d:[['Plantio','Mudas seminais ou clonais, cerca de 3 × 3 m. Precisa de sombra provisória no início (banana) e de sombra definitiva depois (ingá, eritrina ou nativas).'],['Primeira produção','De 2 a 3 anos em clones e de 3 a 5 anos em mudas de semente.'],['Cuidados','Poda de formação e de limpeza, cobertura morta com a poda das árvores de sombra e adubação orgânica.'],['Pragas e doenças','Vassoura-de-bruxa e podridão-parda: retire e enterre os frutos e ramos doentes.'],['Colheita','Frutos maduros mudam de cor. As amêndoas são fermentadas por 5 a 7 dias e depois secas.']],
+ dica:'Prefira clones tolerantes à vassoura-de-bruxa indicados pelo Incaper ou pela Ceplac.',tf:{anos:3,r:7,a:90,p:365},mu:{dias:150}},
+{n:'Café',sc:'Coffea canephora / C. arabica',t:'g',es:'baixo',re:/cafe\b|cafe |cafeeiro|conilon|arabica/,x:'Arbusto que, em agrofloresta, produz grãos de melhor qualidade e sofre menos com calor e seca. Em baixada quente o conilon é o mais indicado; o arábica pede altitude.',
+ d:[['Plantio','Conilon com cerca de 3 × 1,5 m; arábica com 2,5 a 3 × 0,8 a 1 m. Sombra moderada, de 30 a 50%.'],['Primeira produção','Por volta de 2 anos do plantio.'],['Cuidados','Desbrota no conilon (deixar as hastes produtivas), adubação de cobertura no período das chuvas e cobertura morta.'],['Pragas','Broca-do-café, bicho-mineiro e ferrugem.'],['Colheita','Grãos maduros (cereja). Seque em terreiro ou secador.']],
+ dica:'Sombra demais derruba a produção: mantenha as árvores acima do café podadas.',tf:{anos:2,r:7,a:90,p:365},mu:{dias:180}},
+{n:'Juçara',sc:'Euterpe edulis',t:'g',es:'alto',re:/jucara|palmito juc|euterpe/,x:'Palmeira nativa da Mata Atlântica, ameaçada de extinção. O fruto dá uma polpa parecida com açaí. O palmito não pode ser cortado.',
+ d:[['Plantio','Sementes despolpadas jogadas direto na mata ou mudas plantadas à sombra. Quando jovem não aguenta sol pleno.'],['Primeira produção','Entre 6 e 10 anos.'],['Cuidados','Manter a sombra e a umidade do chão da mata. Não precisa de adubo.'],['Colheita','Cachos com frutos roxo-escuros. Despolpe e devolva parte das sementes à mata.'],['Lei','A juçara é protegida. Corte de palmito é proibido sem autorização; a colheita do fruto é permitida.']],
+ dica:'Cada cacho colhido e despolpado vira centenas de sementes: espalhe na mata para enriquecer.',tf:{anos:7,r:0,a:0,p:0},mu:{dias:240}},
+{n:'Pupunha',sc:'Bactris gasipaes',t:'g',es:'alto',re:/pupunha/,x:'Palmeira de cultivo que perfilha (rebrota). É a alternativa legal para ter palmito sem cortar juçara.',
+ d:[['Plantio','Mudas a 2 × 1 m para palmito, ou mais espaçadas para fruto.'],['Primeira produção','Corte de palmito entre 18 e 24 meses; fruto a partir de 3 a 4 anos.'],['Cuidados','Adubação orgânica e água regular. Deixe 2 ou 3 perfilhos por touceira.'],['Colheita','Corte a haste principal e deixe os perfilhos.']],
+ dica:'Prefira mudas sem espinhos.',tf:{anos:1.5,r:7,a:90,p:0},mu:{dias:180}},
+{n:'Ingá',sc:'Inga spp.',t:'g',es:'alto',re:/inga\b|inga /,x:'Árvore nativa leguminosa, de crescimento rápido. Fixa nitrogênio, dá sombra ao cacau e ao café e produz biomassa na poda. O fruto é comestível.',
+ d:[['Plantio','Muda de semente, de 6 a 12 m de distância conforme o papel (sombra ou adubo).'],['Primeira produção','Frutos a partir de 2 a 4 anos.'],['Cuidados','Poda anual ou semestral. Os galhos picados viram cobertura do solo.'],['Papel no sistema','Sombra, adubo e alimento para abelhas.']],
+ dica:'A semente perde o poder de germinar em poucos dias: semeie logo depois de tirar da vagem.',tf:{anos:3,r:7,a:0,p:180},mu:{dias:90}},
+{n:'Gliricídia',sc:'Gliricidia sepium',t:'g',es:'medio',re:/gliricidia/,x:'Árvore adubadeira usada em agrofloresta. Fixa nitrogênio e rebrota com força depois de cada poda, gerando muita folha para cobrir o solo.',
+ d:[['Plantio','Estacas de 1 a 2 m enterradas no início das chuvas, ou mudas. Em linhas, a cada 1 a 3 m.'],['Cuidados','Poda a cada 3 a 4 meses. Pique os galhos e espalhe sobre as linhas de cultivo.'],['Uso','A folha pode complementar a alimentação de cabras e vacas, em quantidade moderada.'],['Atenção','Não é nativa. Fora da mata, tudo bem; dentro da mata, use só nativas.']],
+ dica:'Pode servir de mourão vivo em cercas.',tf:{anos:0,r:7,a:0,p:100},mu:{dias:60}},
+{n:'Feijão-guandu',sc:'Cajanus cajan',t:'g',es:'baixo',re:/guandu|\bandu\b/,x:'Arbusto leguminoso de 1 a 3 m, rústico e tolerante à seca. Faz adubo verde, quebra o solo compactado e dá grãos para pessoas e animais.',
+ d:[['Plantio','Semeadura direta no início das chuvas, em linhas a cada 1 a 2 m.'],['Ciclo','Primeiros grãos em 4 a 6 meses. Vive cerca de 2 a 3 anos.'],['Cuidados','Poda a meia altura depois da colheita. Os galhos viram cobertura.'],['Uso','Grão verde ou seco na cozinha, e folhas e grãos para galinhas e cabras.']],
+ dica:'Bom para abrir área nova de agrofloresta: protege as mudas do sol e do vento no primeiro ano.',tf:{anos:0.4,r:0,a:0,p:180},mu:{dias:45}},
+{n:'Capim-elefante',sc:'Pennisetum purpureum',t:'g',es:'baixo',re:/capim|capineira|capiacu|napie/,x:'Capim de touceira alta que, em agrofloresta, serve de fábrica de biomassa. Cortado e espalhado, cobre o solo das linhas. Também alimenta cabras e vacas.',
+ d:[['Plantio','Colmos (pedaços de cana) deitados no sulco, no início das chuvas.'],['Cuidados','Corte a cada 45 a 70 dias no verão. Não deixe espalhar para dentro das linhas de árvores.'],['Uso','Picado como cobertura morta ou como volumoso para os animais.']],
+ dica:'Plante em faixas separadas das árvores: perto delas, ele compete por água.',tf:{anos:0,r:0,a:0,p:60},mu:{dias:0}},
+{n:'Grumixama',sc:'Eugenia brasiliensis',t:'g',es:'medio',re:/grumixama/,x:'Árvore nativa da Mata Atlântica, de frutos roxos e doces parecidos com cereja. Tolera meia-sombra e fica bonita em pomar e na borda da mata.',
+ d:[['Plantio','Muda de semente, cerca de 5 × 5 m, ou em meio às árvores da mata.'],['Primeira produção','De 4 a 6 anos de semente.'],['Cuidados','Rega nos primeiros meses e cobertura morta.'],['Colheita','Frutos maduros, roxo-escuros, no fim da primavera. Estragam rápido: polpa ou geleia.']],
+ dica:'Atrai muitas aves: colha logo que amadurecer.',tf:{anos:5,r:7,a:120,p:0},mu:{dias:180}},
+{n:'Uvaia',sc:'Eugenia pyriformis',t:'g',es:'medio',re:/uvaia/,x:'Árvore nativa de frutos amarelos, ácidos e muito perfumados, ótimos para suco, sorvete e geleia.',
+ d:[['Plantio','Muda de semente, 5 × 5 m.'],['Primeira produção','De 3 a 5 anos.'],['Cuidados','Gosta de solo úmido e de sol ou meia-sombra.'],['Colheita','Fruto mole e amarelo. Muito perecível: processe no mesmo dia.']],
+ dica:'A polpa congelada vende bem: é rara no mercado.',tf:{anos:4,r:7,a:120,p:0},mu:{dias:180}},
+{n:'Cambucá',sc:'Plinia edulis',t:'g',es:'alto',re:/cambuca/,x:'Árvore nativa rara da Mata Atlântica, de crescimento lento. Dá frutos amarelos e doces no tronco e nos galhos.',
+ d:[['Plantio','Muda à meia-sombra, de 6 a 8 m entre árvores.'],['Primeira produção','Demorada: costuma passar de 8 anos de semente.'],['Cuidados','Solo úmido e rico. Proteja do sol forte quando jovem.'],['Colheita','Frutos maduros, amarelo-alaranjados.']],
+ dica:'Por ser rara, é ótima para a trilha dos hóspedes e para enriquecer a mata.',tf:{anos:8,r:7,a:180,p:0},mu:{dias:240}},
+{n:'Araçá',sc:'Psidium cattleianum',t:'g',es:'baixo',re:/araca\b|araca /,x:'Arbusto nativo e rústico, parente da goiaba. Produz cedo e aguenta solo pobre.',
+ d:[['Plantio','Muda de semente, 3 × 3 m.'],['Primeira produção','De 2 a 3 anos.'],['Cuidados','Pouca exigência. Poda leve de formação.'],['Colheita','Frutos amarelos ou vermelhos, conforme a variedade.']],
+ dica:'Bom para cercas vivas que dão fruta.',tf:{anos:2,r:7,a:120,p:365},mu:{dias:150}},
+{n:'Cabeludinha',sc:'Myrciaria glazioviana',t:'g',es:'baixo',re:/cabeludinha/,x:'Arbusto nativo de frutos amarelos e aveludados, doces e ácidos. Cresce bem à meia-sombra.',
+ d:[['Plantio','Muda, 3 × 3 m.'],['Primeira produção','De 2 a 4 anos.'],['Cuidados','Rega no seco e cobertura morta.'],['Colheita','Frutos amarelos e macios.']],
+ dica:'Boa para o sub-bosque da agrofloresta.',tf:{anos:3,r:7,a:120,p:0},mu:{dias:150}},
 /* ===== culturas de horta ===== */
 {n:'Mandioca',sc:'Manihot esculenta',t:'p',re:/mandioca|aipim|macaxeira/,x:'Raiz rústica que aguenta seca e solo pobre. Planta-se por pedaços de caule (manivas). Só não gosta de encharcamento.',
  d:[['Plantio','Manivas de 15 a 20 cm com 5 a 7 gemas, de plantas sadias. Espaçamento comum: 1 m entre fileiras e 50 a 80 cm entre mudas.'],['Ciclo','Mansa e macaxeira: colheita entre 8 e 12 meses. Brava (industrial): 12 meses ou mais.'],['Cuidados','Rega só até pegar (primeiros 30 a 45 dias). Mantenha o mato controlado nos primeiros 3 a 4 meses; depois a planta cobre o solo.'],['Pragas e doenças','Mandarová, cochonilha e podridão da raiz em solo encharcado. Evite plantar sempre no mesmo lugar.'],['Colheita','Arranque com a raiz firme, de preferência em tempo seco. Estraga rápido: use ou processe em até 2 dias.']],
@@ -535,7 +586,7 @@ const selH=(id,opts,cur)=>`<select class="in" id="${id}">${opts.map(([k,l])=>`<o
 const box=(v,l)=>`<div class="c box"><b>${v}</b><div class="m" style="font-size:11px">${l}</div></div>`;
 
 /* ---------- telas ---------- */
-function vLogin(){return `<div style="height:20px"></div>${island(PLOTS,320)}<div style="text-align:center"><h1 style="font-size:34px">${esc(APP_NOME)}</h1><div class="m">Hortas, pomar, galinheiro, peixes e finanças em um só lugar</div></div><div style="flex:1"></div><button class="btn" data-act="login" style="background:#fff">Entrar com Google</button><div class="m" style="text-align:center">Ao entrar, você concorda com os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</div>`}
+function vLogin(){return `<div style="height:20px"></div>${island(PLOTS,320)}<div style="text-align:center"><h1 style="font-size:34px">${esc(APP_NOME)}</h1><div class="m">Hortas, pomar, galinheiro, peixes e finanças em um só lugar</div></div><div style="flex:1"></div><button class="btn" data-act="login" style="background:#fff">Entrar com Google</button><div class="c"><h2>Entrar com usuário e senha</h2><div class="m">Para quem recebeu um acesso do dono da propriedade.</div>${field('lu','Usuário',inp('lu','','autocapitalize="none" autocomplete="username" placeholder="ex.: maria"'))}${field('lp','Senha',inp('lp','','type="password" autocomplete="current-password"'))}<button class="btn w2" data-act="loginusr">Entrar</button></div><div class="m" style="text-align:center">Ao entrar, você concorda com os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</div>`}
 
 function vHome(){
   const nome=esc((user.displayName||'').split(' ')[0]||'Bem-vindo'),A=avisos();
@@ -550,16 +601,16 @@ function vHome(){
   return `<div class="r"><div class="f1"><div class="m">Olá</div><h1>${nome}</h1><button class="link" data-go="props" style="text-align:left">${esc(sitio?.nome||'Minhas propriedades')} ▾</button></div><button data-go="perfil" aria-label="Meu perfil" style="background:none;border:0;padding:0;cursor:pointer">${avatar(48)}</button></div>
 ${cardConv()}${banCrit()}${cardBackup()}${cardResumo()}<div class="c"><div class="r"><h2 class="f1">${XP_ATIVO?'Sítio em crescimento':'Sítio em preparação'}</h2><span class="t w">${XP_ATIVO?(sitio?.xp||0):0} XP</span></div><div class="bar"><i style="width:${XP_ATIVO?((sitio?.xp||0)%1000)/10:0}%"></i></div>${XP_ATIVO?'':'<div class="m">A contagem de XP começa quando o app for lançado.</div>'}</div>
 <div><h2>Avisos de hoje</h2><div class="m">Ao resolver, o aviso some daqui</div></div>${av}
-<div class="g"><button class="big" data-go="hortas">${mini('tomate',30)}<div>Hortas<span>${cants.length} canteiro(s)</span></div></button><button class="big" data-act="modarea" data-id="mudario">${mini('vaso',30)}<div>Mudário<span>${lotesDe('mudario').length} lote(s)</span></div></button><button class="big" data-act="modarea" data-id="pomar">${mini('arvore',30)}<div>Pomar<span>${lotesDe('pomar').length} grupo(s)</span></div></button><button class="big" data-act="modarea" data-id="fungos">${mini('cogumelo',30)}<div>Cogumelos<span>${lotesDe('fungos').length} lote(s)</span></div></button><button class="big" data-act="modarea" data-id="aves">${mini('galinha',30)}<div>Galinheiro<span>${lotesDe('aves').length} lote(s)</span></div></button><button class="big" data-go="peixes">${mini('peixe',30)}<div>Piscicultura<span>${tqAtivos().length} tanque(s)</span></div></button><button class="big" data-go="oficina">${mini('martelo',30)}<div>Ferramentaria<span>${fers.length} item(ns)</span></div></button><button class="big" data-go="paiol">${mini('saco',30)}<div>Paiol<span>${itens.length} item(ns)</span></div></button></div>
+<div class="g"><button class="big" data-go="hortas">${mini('tomate',30)}<div>Hortas<span>${cants.length} canteiro(s)</span></div></button><button class="big" data-act="modarea" data-id="mudario">${mini('vaso',30)}<div>Mudário<span>${lotesDe('mudario').length} lote(s)</span></div></button><button class="big" data-act="modarea" data-id="pomar">${mini('arvore',30)}<div>Pomar<span>${lotesDe('pomar').length} grupo(s)</span></div></button><button class="big" data-act="modarea" data-id="fungos">${mini('cogumelo',30)}<div>Cogumelos<span>${lotesDe('fungos').length} lote(s)</span></div></button><button class="big" data-act="modarea" data-id="aves">${mini('galinha',30)}<div>Galinheiro<span>${lotesDe('aves').length} lote(s)</span></div></button><button class="big" data-act="modarea" data-id="agro">${mini('arvore',30)}<div>Agrofloresta<span>${lotesDe('agro').length} setor(es)</span></div></button><button class="big" data-go="peixes">${mini('peixe',30)}<div>Piscicultura<span>${tqAtivos().length} tanque(s)</span></div></button><button class="big" data-go="oficina">${mini('martelo',30)}<div>Ferramentaria<span>${fers.length} item(ns)</span></div></button><button class="big" data-go="paiol">${mini('saco',30)}<div>Paiol<span>${itens.length} item(ns)</span></div></button></div>
 ${podeFin()?`<button class="big" data-go="fin" style="min-height:84px;flex-direction:row;align-items:center;justify-content:flex-start">${mini('moeda',30)}<div>Financeiro<span>${fmtR(somaT(lancIn(...periodo('sem')),'gasto'))} gastos na semana</span></div></button>
 <button class="btn w2" data-act="exportar">Exportar dados (backup)</button>`:''}`}
 
 /* ---------- Mudário, Pomar, Cogumelos e Galinheiro ---------- */
 const MOD={
- mudario:{n:'Mudário',s:'lote de mudas',g:'vaso',tipos:['p','f'],ql:'Mudas semeadas',
+ mudario:{n:'Mudário',s:'lote de mudas',g:'vaso',tipos:['p','f','g'],ql:'Mudas semeadas',
   tar:{rega:['Regar',1],adub:['Adubar em cobertura',21],insp:['Inspecionar pragas e doenças',7]},
   reg:[['perda','Perda de mudas','mudas'],['transplante','Levei para o campo','mudas'],['venda','Venda de mudas','mudas',1]],cg:'Mudas e plantas',cr:'Venda de mudas'},
- pomar:{n:'Pomar',s:'grupo de árvores',g:'arvore',tipos:['f'],ql:'Árvores plantadas',
+ pomar:{n:'Pomar',s:'grupo de árvores',g:'arvore',tipos:['f','g'],ql:'Árvores plantadas',
   tar:{rega:['Regar (plantas jovens)',7],adub:['Adubar em cobertura',90],poda:['Podar',365],insp:['Inspecionar formigas e pragas',30]},
   reg:[['colheita','Colheita','kg'],['perda','Árvore perdida','árvores'],['venda','Venda','kg',1]],cg:'Mudas e plantas',cr:'Venda de colheita'},
  fungos:{n:'Cogumelos',s:'lote de cultivo',g:'cogumelo',tipos:['c'],ql:'Toras ou sacos',
@@ -567,8 +618,24 @@ const MOD={
   reg:[['inducao','Indução feita (imersão)','un'],['colheita','Colheita','g'],['perda','Perda por contaminação','un'],['venda','Venda','g',1]],cg:'Insumos',cr:'Venda de colheita'},
  aves:{n:'Galinheiro',s:'lote de aves',g:'galinha',tipos:['a'],ql:'Quantidade de aves',
   tar:{agua:['Trocar a água e limpar bebedouros',1],ovos:['Coletar os ovos',1],cama:['Trocar a cama e limpar',15],piolho:['Conferir piolhos e ácaros',30]},
-  reg:[['ovos','Coleta de ovos','ovos'],['morte','Ave morta','aves'],['racao','Ração dada','kg'],['venda','Venda de ovos','ovos',1],['vendaaves','Venda de aves','aves',1]],cg:'Animais',cr:'Venda de ovos e aves'}
+  reg:[['ovos','Coleta de ovos','ovos'],['morte','Ave morta','aves'],['racao','Ração dada','kg'],['venda','Venda de ovos','ovos',1],['vendaaves','Venda de aves','aves',1]],cg:'Animais',cr:'Venda de ovos e aves'},
+ agro:{n:'Agrofloresta',s:'setor',g:'arvore',tipos:['g','f','p'],ql:'Área (m²)',
+  tar:{visita:['Percorrer o setor (formigas, falhas, pragas)',15],rega:['Regar as mudas jovens',7],rocada:['Roçada seletiva',45],poda:['Podar adubadeiras e cobrir o solo',90]},
+  reg:[['colheita','Colheita','kg'],['perda','Muda perdida','mudas'],['replantio','Replantio de falhas','mudas'],['venda','Venda','kg',1]],cg:'Mudas e plantas',cr:'Venda de colheita'}
 };
+/* ---------- Agrofloresta: setores e estratos ---------- */
+const TSETOR={
+ saf:{n:'SAF produtivo',x:'Linhas com frutíferas, cacau ou café e árvores adubadeiras, em vários andares.',t:{visita:15,rega:7,rocada:45,poda:90}},
+ borda:{n:'Borda da mata (transição)',x:'Faixa fora da área protegida, encostada na mata: cacau, café e frutíferas sob árvores nativas.',t:{visita:15,rega:7,rocada:60,poda:120}},
+ mata:{n:'Enriquecimento da mata',x:'Dentro da mata: só plantar nativas por baixo da copa e colher frutos. Sem corte e sem roçada.',t:{visita:30,rega:0,rocada:0,poda:0}},
+ pomar:{n:'Linhas do pomar agroflorestal',x:'Pomar em linhas, com frutas rápidas, médias e longas e adubo verde entre as linhas.',t:{visita:15,rega:7,rocada:45,poda:90}},
+ adubo:{n:'Faixa de adubo verde e biomassa',x:'Capim, guandu ou gliricídia plantados para cortar e cobrir o solo das outras linhas.',t:{visita:30,rega:0,rocada:0,poda:60}}};
+const ESTR=['emergente','alto','medio','baixo','rasteiro'],ESTL={emergente:'Emergente',alto:'Alto',medio:'Médio',baixo:'Baixo',rasteiro:'Rasteiro'};
+const ESTX={emergente:'acima de todas as copas',alto:'copa principal',medio:'abaixo da copa, meia-luz',baixo:'arbustos e culturas',rasteiro:'cobre o chão'};
+const ESTF={banana:'medio',mamao:'medio',laranja:'medio',limao:'medio',tangerina:'medio',acerola:'baixo',goiaba:'medio',manga:'alto',abacate:'alto','coco-anao':'alto',jabuticaba:'medio',pitanga:'baixo',abacaxi:'rasteiro',maracuja:'medio','abobora':'rasteiro','batata-doce':'rasteiro',mandioca:'baixo',milho:'baixo',feijao:'baixo'};
+const estDe=n=>{const f=fichaDe(n);if(!f)return 'medio';return f.es||ESTF[norm2(f.n).replace(/ /g,'-')]||ESTF[norm2(f.n)]||(f.t==='f'?'medio':'baixo')};
+const plVivas=(l,p)=>Math.max(0,(p.qtd||0)-regs.filter(r=>r.loteId===l.id&&r.tipo==='perda'&&r.esp===p.esp).reduce((s,r)=>s+(r.qtd||0),0)+regs.filter(r=>r.loteId===l.id&&r.tipo==='replantio'&&r.esp===p.esp).reduce((s,r)=>s+(r.qtd||0),0));
+let agroFicha=null;
 const ETAPAS=['semeado','germinado','repicado','aclimatando','pronta'],ETL={semeado:'Semeado',germinado:'Germinado',repicado:'Repicado',aclimatando:'Em aclimatação',pronta:'Pronta para o campo'};
 const lotesDe=a=>lotes.filter(l=>l.area===a&&l.ativo!==false).sort((x,y)=>x.criadoEm-y.criadoEm);
 const regsDe=(id,t)=>regs.filter(r=>r.loteId===id&&(!t||r.tipo===t));
@@ -579,7 +646,7 @@ const idadeTxt=l=>{const d=idadeD(l);return d<60?d+' dias':d<730?Math.floor(d/30
 const vivos=l=>{const q=l.qtd||0,i=l.id;return Math.max(0,l.area==='mudario'?q-somaR(i,'perda')-somaR(i,'transplante')-somaR(i,'venda'):l.area==='aves'?q-somaR(i,'morte')-somaR(i,'vendaaves'):q-somaR(i,'perda'))};
 const fichaL=l=>fichaDe(l.esp),nomeL=l=>l.nome||l.esp;
 const tarAtiva=(l,k)=>{const n=(l.tar||{})[k];if(!(n>0)||!MOD[l.area].tar[k])return false;
-  if(l.area==='pomar'&&k==='rega'&&idadeD(l)>365)return false;
+  if((l.area==='pomar'||l.area==='agro')&&k==='rega'&&idadeD(l)>365)return false;
   if(l.area==='aves'&&k==='ovos'&&l.fin==='corte')return false;
   return true};
 const tarInfo=(l,k)=>{const n=l.tar[k],u=ultR(l.id,k),next=(u?u.em:l.inicio)+n*DAY,d=Math.round((d0(next)-d0(Date.now()))/DAY);return {k,n,u,next,d,lab:MOD[l.area].tar[k][0]}};
@@ -606,17 +673,26 @@ function defTar(a,f){const b=Object.fromEntries(Object.entries(MOD[a].tar).map((
   if(a==='fungos'&&f.tc){b.umid=f.tc.umid;b.insp=f.tc.insp}
   if(a==='aves'&&f.ta){b.agua=f.ta.agua;b.cama=f.ta.cama;b.piolho=f.ta.piolho}
   return b}
+function agroPre(){const t=TSETOR[val('st')];if(!t)return;Object.entries(t.t).forEach(([k,n])=>{const i=$('#t_'+k);if(i)i.value=n});const x=$('#stx');if(x)x.textContent=t.x}
 function modPre(v){const f=fichaDe(v);if(!f)return;Object.entries(defTar(modSel,f)).forEach(([k,n])=>{const i=$('#t_'+k);if(i)i.value=n})}
 function resumoL(l){const v=vivos(l);
   if(l.area==='mudario')return `${v} muda(s) · ${ETL[l.etapa||'semeado']}`;
   if(l.area==='pomar')return `${v} árvore(s) · ${idadeTxt(l)}`;
   if(l.area==='fungos')return `${v} tora(s) · ${estFungo(l).t}`;
+  if(l.area==='agro'){const P=l.plantas||[];return `${(l.qtd||0).toLocaleString('pt-BR')} m² · ${P.reduce((s,p)=>s+plVivas(l,p),0)} planta(s) de ${new Set(P.map(p=>p.esp)).size} espécie(s)`}
   const hoje=regsDe(l.id,'ovos').filter(r=>d0(r.em)===d0(Date.now())).reduce((s,r)=>s+(r.qtd||0),0);
   return `${v} ave(s)${l.fin==='corte'?' · corte':' · '+hoje+' ovo(s) hoje'}`}
 function vMod(){const m=MOD[modSel],L=lotesDe(modSel),AM=avisosMod();
-  const rows=L.map(l=>{const n=AM.filter(a=>a.l.id===l.id).length;return rowH(H(l.esp,'planta'),esc(l.esp)+(l.nome?' · '+esc(l.nome):''),resumoL(l),n?n+' aviso(s)':'Ok',n?'w':'',`data-act="modabrir" data-id="${l.id}"`)}).join('');
-  return `${back('home')}<h1>${m.n}</h1>${island(big(m.g),170)}${rows||`<div class="c"><div class="m">Nenhum ${m.s} ainda. Cadastre o primeiro.</div></div>`}<button class="btn" data-act="modnovo">+ Novo ${m.s}</button>`}
-function vModNovo(){const m=MOD[modSel],a=modSel,d=defTar(a);
+  const rows=L.map(l=>{const n=AM.filter(a=>a.l.id===l.id).length;return rowH(H(l.area==='agro'?'arvore':l.esp,'planta'),l.area==='agro'?esc(l.nome||l.esp)+' · '+esc(l.esp):esc(l.esp)+(l.nome?' · '+esc(l.nome):''),resumoL(l),n?n+' aviso(s)':'Ok',n?'w':'',`data-act="modabrir" data-id="${l.id}"`)}).join('');
+  return `${back('home')}<h1>${m.n}</h1>${island(big(m.g),170)}${rows||`<div class="c"><div class="m">Nenhum ${m.s} ainda. Cadastre o primeiro.</div></div>`}${modSel==='agro'?`<div class="m">Cada setor tem as plantas por andar (estrato) e os lembretes de visita, roçada e poda, que aparecem na tela inicial.</div>`:''}<button class="btn" data-act="modnovo">+ Novo ${m.s}</button>`}
+function vAgroNovo(){const m=MOD.agro,d=TSETOR.saf.t;
+  return `${back('mod')}<h1>Novo setor</h1>${field('mn','Nome do setor',inp('mn','Setor '+(lotesDe('agro').length+1),'maxlength="80" placeholder="Ex.: Setor 1, Borda norte"'))}
+${field('st','Tipo de setor',selH('st',Object.entries(TSETOR).map(([k,t])=>[k,t.n]),'saf'))}<div class="m" id="stx">${esc(TSETOR.saf.x)}</div>
+<div class="g">${field('mq','Área (m²)',inp('mq','','type="number" min="1" inputmode="numeric" placeholder="Ex.: 500"'))}${field('mi','Data de início',inp('mi',hojeISO(),'type="date"'))}</div>
+<div><h2>Lembretes</h2><div class="m">Avisos que aparecem na tela inicial. Coloque 0 para desligar. A rega das mudas para sozinha depois de 1 ano.</div></div>
+<div class="g">${Object.entries(m.tar).map(([k,[l]])=>field('t_'+k,l+' (a cada quantos dias)',inp('t_'+k,d[k],'type="number" min="0" inputmode="numeric"'))).join('')}</div>
+<div class="m">Depois de salvar, adicione as plantas de cada andar no setor.</div><button class="btn" data-act="modsalvar">Salvar setor</button>`}
+function vModNovo(){if(modSel==='agro')return vAgroNovo();const m=MOD[modSel],a=modSel,d=defTar(a);
   const dl=`<datalist id="mespecies">${fichasDe(m.tipos).map(f=>`<option value="${esc(f.n)}">`).join('')}</datalist>`;
   const ex=a==='mudario'?`<div class="g">${field('mr','Recipiente',selH('mr',[['Saquinho','Saquinho'],['Tubete','Tubete'],['Bandeja','Bandeja'],['Canteiro','Canteiro (sementeira)']],'Saquinho'))}${field('mo','Origem',selH('mo',[['Semente','Semente'],['Estaca','Estaca'],['Enxertia','Enxertia'],['Divisão','Divisão de touceira']],'Semente'))}</div>`
    :a==='fungos'?field('mr','Substrato',inp('mr','Tora de eucalipto','placeholder="Ex.: tora de eucalipto, palha"'))
@@ -626,8 +702,30 @@ function vModNovo(){const m=MOD[modSel],a=modSel,d=defTar(a);
 <div><h2>Lembretes</h2><div class="m">Avisos que aparecem na tela inicial. Coloque 0 para desligar. Os valores iniciais mudam conforme a espécie.</div></div>
 <div class="g">${Object.entries(m.tar).map(([k,[l]])=>field('t_'+k,l+' (a cada quantos dias)',inp('t_'+k,d[k],'type="number" min="0" inputmode="numeric"'))).join('')}</div>
 ${podeFin()?field('mc','Custo da compra (R$, opcional)',inp('mc','','type="number" min="0" step="any" inputmode="decimal"')):''}<button class="btn" data-act="modsalvar">Salvar</button>`}
+function vAgroDet(l){
+  const m=MOD.agro,ts=TSETOR[l.tipoS]||TSETOR.saf,P=l.plantas||[];
+  const T=Object.keys(l.tar||{}).filter(k=>tarAtiva(l,k)).map(k=>tarInfo(l,k));
+  const tot=P.reduce((s,p)=>s+plVivas(l,p),0),kg=somaR(l.id,'colheita');
+  const porE=Object.fromEntries(ESTR.map(e=>[e,P.filter(p=>(p.es||'medio')===e)]));
+  const falta=ESTR.filter(e=>e!=='emergente'&&!porE[e].length);
+  const lei=l.tipoS==='mata'?`<div class="c" style="background:#FFF7E6"><h2>Dentro da mata</h2><div class="m" style="color:#1F3B2B">Só plantar nativas por baixo da copa, colher frutos e abrir trilha. Não corte árvores, não faça roçada e não tire palmito de juçara. Confirme no IDAF o que pode ser feito.</div></div>`
+    :l.tipoS==='borda'?`<div class="c" style="background:#FFF7E6"><h2>Borda da mata</h2><div class="m" style="color:#1F3B2B">Confira no CAR se esta faixa não é Reserva Legal nem APP antes de plantar espécies que não são nativas.</div></div>`:'';
+  const est=`<div class="c"><h2>Andares (estratos)</h2><div class="m">Numa agrofloresta, ocupar todos os andares aproveita melhor a luz e protege o solo.</div>${ESTR.map(e=>`<div class="r"><div class="f1"><b style="font-size:13.5px">${ESTL[e]}</b> <span class="m">· ${ESTX[e]}</span></div><span class="t ${porE[e].length?'':'w'}">${porE[e].reduce((s,p)=>s+plVivas(l,p),0)}</span></div>`).join('')}${P.length&&falta.length&&l.tipoS!=='adubo'?`<div class="m" style="color:#1F3B2B">Sem plantas no andar ${falta.map(e=>ESTL[e].toLowerCase()).join(', ')}.</div>`:''}</div>`;
+  const pl=ESTR.filter(e=>porE[e].length).map(e=>`<div><h2>${ESTL[e]}</h2></div>`+porE[e].map(p=>{const i=P.indexOf(p),kgp=regs.filter(r=>r.loteId===l.id&&r.tipo==='colheita'&&r.esp===p.esp).reduce((s,r)=>s+(r.qtd||0),0),f=fichaDe(p.esp);
+    return `<div class="c"><div class="r">${mini(H(p.esp,'planta'),40)}<div class="f1"><h2>${esc(p.esp)}</h2><div class="m">${plVivas(l,p)} planta(s) · desde ${fmt(p.em)}${f?.tf?.anos&&p.em+f.tf.anos*365*DAY>Date.now()?' · produz a partir de '+fmt(p.em+f.tf.anos*365*DAY):''}${kgp?' · '+String(+kgp.toFixed(1)).replace('.',',')+' kg colhidos':''}</div></div></div><div class="g">${f?`<button class="btn w2 sm" data-act="agroficha" data-id="${i}">${agroFicha===p.esp?'Fechar ficha':'Ficha técnica'}</button>`:''}<button class="btn w2 sm" data-act="agrotirar" data-id="${l.id}" data-v="${i}">Tirar da lista</button></div>${agroFicha===p.esp?fichaCard(p.esp):''}</div>`}).join('')).join('')||'<div class="c"><div class="m">Nenhuma planta cadastrada neste setor ainda.</div></div>';
+  const dl=`<datalist id="aespecies">${fichasDe(m.tipos).map(f=>`<option value="${esc(f.n)}">`).join('')}</datalist>`;
+  const add=`<div class="c"><h2>Adicionar planta</h2>${field('ae','Espécie',inp('ae','','list="aespecies" placeholder="Ex.: cacau, banana, juçara" autocomplete="off"')+dl)}<div class="g">${field('aes','Andar',selH('aes',ESTR.map(e=>[e,ESTL[e]+' ('+ESTX[e]+')']),'medio'))}${field('aq','Quantidade',inp('aq','','type="number" min="1" inputmode="numeric"'))}</div>${field('ad','Data do plantio',inp('ad',hojeISO(),'type="date"'))}${podeFin()?field('ac','Custo das mudas (R$, opcional)',inp('ac','','type="number" min="0" step="any" inputmode="decimal"')):''}<button class="btn" data-act="agroplantar" data-id="${l.id}">Adicionar</button></div>`;
+  const tc=T.map(t=>{const cl=t.d<0?'p':t.d===0?'w':'';return `<div class="c"><div class="r"><div class="f1"><h2>${esc(t.lab)}</h2><div class="m">Último: ${t.u?fmt(t.u.em):'ainda não'} · a cada ${t.n} d</div></div><span class="t ${cl}">${quando(t.d)}</span></div><button class="btn" data-act="modfeito" data-id="${l.id}" data-t="${t.k}">Feito${xpTxt(10)}</button></div>`}).join('');
+  const labR=t=>(m.reg.find(r=>r[0]===t)||[])[1]||(m.tar[t]||[])[0]||(t==='plantio'?'Plantio':t);
+  const hist=regsDe(l.id).sort((a,b)=>b.em-a.em).slice(0,10).map(r=>`<div class="m" style="color:#1F3B2B">${fmtDT(r.em)} · ${esc(labR(r.tipo))}${r.esp?' · '+esc(r.esp):''}${r.qtd?' · '+String(r.qtd).replace('.',','):''}${r.valor?' · '+fmtR(r.valor):''}${r.obs?' · '+esc(r.obs):''}</div>`).join('')||'<div class="m">Nada registrado ainda.</div>';
+  const espOpts=[...new Set(P.map(p=>p.esp))].map(e=>[e,e]);
+  return `${back('mod')}<div class="r"><h1 class="f1">${esc(l.nome||'Setor')}</h1><span class="t">${esc(ts.n)}</span></div>${island(big('arvore'),170)}<div class="m">${esc(ts.x)}</div>${lei}
+<div class="r">${box((l.qtd||0).toLocaleString('pt-BR')+' m²','Área')+box(tot,'Plantas')+box(String(+kg.toFixed(1)).replace('.',',')+' kg','Colhido')}</div>${est}${tc}${pl}${add}
+${espOpts.length?`<div class="c"><h2>Registrar</h2>${field('rt','O que aconteceu',selH('rt',m.reg.map(r=>[r[0],r[1]+' ('+r[2]+')']),'colheita'))}${field('rsp','Espécie',selH('rsp',espOpts,espOpts[0][0]))}<div class="g">${field('rq','Quantidade',inp('rq','','type="number" min="0" step="any" inputmode="decimal"'))}${podeFin()?field('rv','Valor (R$, só para venda)',inp('rv','','type="number" min="0" step="any" inputmode="decimal"')):''}</div>${field('ro','Observação (opcional)',inp('ro','','maxlength="120"'))}<button class="btn" data-act="modreg" data-id="${l.id}">Registrar</button></div>`:''}
+<div class="c"><h2>Histórico</h2>${hist}</div><button class="btn w2" data-act="modexcluir" data-id="${l.id}">Excluir este setor</button>`}
 function vModDet(){
   const l=lotes.find(x=>x.id===loteSel);if(!l)return vMod();
+  if(l.area==='agro')return vAgroDet(l);
   const m=MOD[l.area],f=fichaL(l),v=vivos(l),hoje=d0(Date.now());
   const T=Object.keys(l.tar||{}).filter(k=>tarAtiva(l,k)).map(k=>tarInfo(l,k));
   const labR=t=>(m.reg.find(r=>r[0]===t)||[])[1]||(m.tar[t]||[])[0]||(t==='vacina'?'Vacina':t);
@@ -653,12 +751,33 @@ function vModDet(){
 <div class="c"><h2>Registrar</h2><div class="m">Início em ${fmt(l.inicio)} · ${l.qtd} ${l.area==='aves'?'ave(s)':'unidade(s)'} no começo</div>${field('rt','O que aconteceu',selH('rt',m.reg.map(r=>[r[0],r[1]+(r[2]?' ('+r[2]+')':'')]),m.reg[0][0]))}<div class="g">${field('rq','Quantidade',inp('rq','','type="number" min="0" step="any" inputmode="decimal"'))}${podeFin()?field('rv','Valor (R$, só para venda)',inp('rv','','type="number" min="0" step="any" inputmode="decimal"')):''}</div>${field('ro','Observação (opcional)',inp('ro','','maxlength="120"'))}<button class="btn" data-act="modreg" data-id="${l.id}">Registrar</button></div>
 <div class="c"><h2>Histórico</h2>${hist}</div><button class="btn w2" data-act="modexcluir" data-id="${l.id}">Excluir este ${m.s}</button>`}
 const regObj=(l,tipo,qtd,x={})=>({loteId:l.id,area:l.area,tipo,qtd,em:Date.now(),por:user?.displayName||'',...x});
-const MODACT=['modarea','modnovo','modabrir','modsalvar','modfeito','modcoleta','modvac','modetapa','modreg','modexcluir'];
+const MODACT=['modarea','modnovo','modabrir','modsalvar','modfeito','modcoleta','modvac','modetapa','modreg','modexcluir','agroplantar','agrotirar','agroficha'];
 async function modAct(a,id,el){
   const L=id?lotes.find(x=>x.id===id):null;
   if(a==='modarea'){modSel=id;view='mod';render();scrollTo(0,0)}
   else if(a==='modnovo'){view='modnovo';render();scrollTo(0,0)}
   else if(a==='modabrir'){loteSel=id;if(L)modSel=L.area;view='moddet';render();scrollTo(0,0)}
+  else if(a==='modsalvar'&&modSel==='agro'){
+    const m=MOD.agro,nome=val('mn').trim().slice(0,80),tipoS=TSETOR[val('st')]?val('st'):'saf',qtd=Math.round(num('mq')),ini=val('mi');
+    if(!nome){toast('Dê um nome ao setor');return}if(!(qtd>0)){toast('Informe a área em m²');return}
+    const tar={};Object.keys(m.tar).forEach(k=>{const n=Math.round(num('t_'+k));tar[k]=n>0?Math.min(n,730):0});
+    el.disabled=true;const inicio=ini?new Date(ini+'T12:00:00').getTime():Date.now();
+    const r=await addDoc(col('lotes'),{area:'agro',esp:TSETOR[tipoS].n,nome,tipoS,qtd,inicio,tar,plantas:[],ativo:true,criadoEm:Date.now()});
+    loteSel=r.id;view='moddet';render();scrollTo(0,0);toast('Setor criado. Agora adicione as plantas')}
+  else if(a==='agroficha'){const l=lotes.find(x=>x.id===loteSel),p=l?.plantas?.[+id];agroFicha=p&&agroFicha!==p.esp?p.esp:null;fichaAberta=false;render()}
+  else if(a==='agroplantar'&&L){
+    const esp=val('ae').trim().slice(0,80),q=Math.round(num('aq')),dt=val('ad'),es=ESTR.includes(val('aes'))?val('aes'):'medio',custo=podeFin()?num('ac'):NaN;
+    if(!esp){toast('Informe a espécie');return}if(!(q>0)){toast('Informe a quantidade');return}
+    const P=[...(L.plantas||[])];if(P.length>=60){toast('Limite de 60 espécies por setor');return}
+    const em=dt?new Date(dt+'T12:00:00').getTime():Date.now(),f=fichaDe(esp),nomeE=f?f.n:esp;
+    const j=P.findIndex(p=>p.esp===nomeE&&p.es===es);if(j>=0)P[j]={...P[j],qtd:(P[j].qtd||0)+q};else P.push({esp:nomeE,es,qtd:q,em});
+    el.disabled=true;await updateDoc(dref('lotes',id),{plantas:P});
+    await addDoc(col('registros'),regObj(L,'plantio',q,{esp:nomeE,em}));ensureHolo(nomeE,'planta');
+    if(custo>0)await addDoc(col('lancamentos'),lancObj({tipo:'gasto',valor:custo,cat:'Mudas e plantas',desc:'Mudas · '+nomeE+' · '+(L.nome||''),origem:'agro',refId:L.id,em}));
+    toast(nomeE+' adicionado')}
+  else if(a==='agrotirar'&&L){const i=+el.dataset.v,P=[...(L.plantas||[])];if(!P[i])return;
+    if(!confirm('Tirar '+P[i].esp+' da lista deste setor? O histórico de colheitas continua salvo.'))return;
+    P.splice(i,1);await updateDoc(dref('lotes',id),{plantas:P});toast('Removido da lista')}
   else if(a==='modsalvar'){
     const area=modSel,m=MOD[area],esp=val('ms').trim().slice(0,80),qtd=Math.round(num('mq')),ini=val('mi'),nome=val('mn').trim().slice(0,80),custo=podeFin()?num('mc'):NaN;
     if(!esp){toast('Informe a espécie');return}if(!(qtd>0)){toast('Informe a quantidade');return}
@@ -679,10 +798,12 @@ async function modAct(a,id,el){
   else if(a==='modreg'&&L){
     const m=MOD[L.area],tipo=val('rt'),def=m.reg.find(r=>r[0]===tipo),q=num('rq'),vl=podeFin()?num('rv'):NaN,obs=val('ro').trim().slice(0,120);
     if(!def)return;if(!(q>=0)||(q===0&&tipo!=='ovos')){toast('Informe a quantidade');return}
-    if((['perda','transplante','morte','vendaaves'].includes(tipo)||(tipo==='venda'&&L.area==='mudario'))&&q>vivos(L)){toast('Maior que o total atual');return}
+    const espR=L.area==='agro'?String(val('rsp')).slice(0,80):'';
+    if(L.area==='agro'){const p=(L.plantas||[]).find(x=>x.esp===espR);if(tipo==='perda'&&p&&q>plVivas(L,p)){toast('Maior que o total atual');return}}
+    else if((['perda','transplante','morte','vendaaves'].includes(tipo)||(tipo==='venda'&&L.area==='mudario'))&&q>vivos(L)){toast('Maior que o total atual');return}
     el.disabled=true;
-    await addDoc(col('registros'),regObj(L,tipo,q,{...(vl>0?{valor:vl}:{}),...(obs?{obs}:{})}));
-    if(def[3]&&vl>0)await addDoc(col('lancamentos'),lancObj({tipo:'receita',valor:vl,cat:m.cr,desc:def[1]+' · '+L.esp,origem:L.area,refId:L.id}));
+    await addDoc(col('registros'),regObj(L,tipo,q,{...(vl>0?{valor:vl}:{}),...(obs?{obs}:{}),...(espR?{esp:espR}:{})}));
+    if(def[3]&&vl>0)await addDoc(col('lancamentos'),lancObj({tipo:'receita',valor:vl,cat:m.cr,desc:def[1]+' · '+(espR||L.esp)+(L.area==='agro'&&L.nome?' · '+L.nome:''),origem:L.area,refId:L.id}));
     toast('Registrado')}
   else if(a==='modexcluir'&&L){
     if(!confirm('Excluir este item e todo o histórico dele?'))return;
@@ -920,22 +1041,22 @@ const avatar=s=>user.photoURL?`<img src="${esc(user.photoURL)}" alt="" referrerp
 function vPerfil(){
   const dono=sitio?.donoUid===user.uid;
   return `${back('home')}<h1>Meu perfil</h1>
-<div class="c" style="align-items:center;text-align:center">${avatar(84)}<h2>${esc(user.displayName||'Sem nome')}</h2><div class="m">${esc(user.email||'')}</div></div>
+<div class="c" style="align-items:center;text-align:center">${avatar(84)}<h2>${esc(user.displayName||'Sem nome')}</h2><div class="m">${esc(contaTxt(user.email))}</div></div>
 <div class="c"><h2>Propriedade ativa</h2><div class="m">${esc(sitio?.nome||'—')} · você é ${PAPEL[meuPapel()]}</div><button class="btn w2" data-go="props">Minhas propriedades (${props.length})</button></div>
 <div class="c"><h2>Dados</h2><div class="m">Baixe uma cópia de tudo da propriedade ativa.</div><button class="btn w2" data-act="exportar">Exportar dados (backup)</button></div>
-<div class="c"><h2>Conta</h2><div class="m">Login feito com a sua conta Google. Sair desconecta só este aparelho.</div><button class="btn w2" data-act="logout">Sair da conta</button><button class="btn w2" data-act="limparlocal">Sair e apagar dados deste aparelho</button></div>
+${ehUsr(user.email)?`<div class="c"><h2>Trocar minha senha</h2>${field('sa','Senha atual',inp('sa','','type="password" autocomplete="current-password"'))}${field('sn','Senha nova (mínimo 6 caracteres)',inp('sn','','type="password" autocomplete="new-password"'))}${field('sc','Repita a senha nova',inp('sc','','type="password" autocomplete="new-password"'))}<button class="btn w2" data-act="trocarsenha">Trocar senha</button></div>`:''}<div class="c"><h2>Conta</h2><div class="m">${ehUsr(user.email)?'Login feito com usuário e senha.':'Login feito com a sua conta Google.'} Sair desconecta só este aparelho.</div><button class="btn w2" data-act="logout">Sair da conta</button><button class="btn w2" data-act="limparlocal">Sair e apagar dados deste aparelho</button></div>
 <div class="c"><h2>Privacidade e seus dados</h2><div class="m">Seus direitos pela LGPD: ver, baixar e apagar seus dados.</div><div class="g"><a class="btn w2" href="privacidade.html" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Privacidade</a><a class="btn w2" href="termos.html" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Termos</a></div><button class="btn w2" data-act="apagarconta" style="color:#9B3B2E">Apagar minha conta e meus dados</button></div>
-<div class="m" style="text-align:center">${esc(APP_NOME)} · versão 7</div>`}
+<div class="m" style="text-align:center">${esc(APP_NOME)} · versão 9</div>`}
 const cardConv=()=>convRec.map(c=>`<div class="c"><h2>Convite para ${esc(c.sitioNome||'uma propriedade')}</h2><div class="m">${esc(c.deNome||c.deEmail||'Alguém')} quer te adicionar como ${c.papel==='funcionario'?'funcionário':'gestor'}. Você pode aceitar ou recusar.</div><div class="g"><button class="btn" data-act="convaceitar" data-id="${c.id}">Aceitar</button><button class="btn w2" data-act="convrecusar" data-id="${c.id}">Recusar</button></div></div>`).join('');
 const ST={pendente:'Aguardando resposta',aceito:'Aceito',recusado:'Recusado'};
 function vMembros(){
   if(!sitio)return vProps();
   const dono=sitio.donoUid===user.uid,info=sitio.membrosInfo||{},M=sitio.memberUids||[];
   const rows=M.map(u=>{const i=info[u]||{},eu=u===user.uid,isD=u===sitio.donoUid;
-    return `<div class="c"><div class="r"><div class="f1"><h2>${esc(i.nome||(eu?(user.displayName||'Você'):isD?'Dono':'Gestor'))}${eu?' (você)':''}</h2><div class="m">${esc(i.email||'')}${i.email?' · ':''}${isD?'dono':PAPEL[i.papel]||'gestor'}</div></div>${dono&&!isD?`<div class="g"><button class="btn w2 sm" data-act="membropapel" data-id="${u}">${i.papel==='funcionario'?'Tornar gestor':'Tornar funcionário'}</button><button class="btn w2 sm" data-act="membroremover" data-id="${u}">Remover</button></div>`:''}</div></div>`}).join('');
+    return `<div class="c"><div class="r"><div class="f1"><h2>${esc(i.nome||(eu?(user.displayName||'Você'):isD?'Dono':'Gestor'))}${eu?' (você)':''}</h2><div class="m">${esc(contaTxt(i.email))}${i.email?' · ':''}${isD?'dono':PAPEL[i.papel]||'gestor'}</div></div>${dono&&!isD?`<div class="g"><button class="btn w2 sm" data-act="membropapel" data-id="${u}">${i.papel==='funcionario'?'Tornar gestor':'Tornar funcionário'}</button><button class="btn w2 sm" data-act="membroremover" data-id="${u}">Remover</button></div>`:''}</div></div>`}).join('');
   const env=[...convEnv].sort((a,b)=>b.criadoEm-a.criadoEm).map(c=>`<div class="c"><div class="r"><div class="f1"><h2>${esc(c.paraEmail)}</h2><div class="m">${ST[c.status]||c.status}</div></div><button class="btn w2 sm" data-act="convcancelar" data-id="${c.id}">${c.status==='pendente'?'Cancelar':'Apagar'}</button></div></div>`).join('');
   return `${back('props')}<h1>Membros</h1><div class="m">${esc(sitio.nome)}</div>${rows}`+
-  (dono?`<div class="c"><h2>Convidar uma pessoa</h2><div class="m">Digite o e-mail Google que a pessoa usa no app. Ela vê o convite ao entrar e escolhe aceitar ou recusar.</div>${inp('ce','','type="email" inputmode="email" autocapitalize="none" placeholder="email@gmail.com"')}${field('cp','Papel',selH('cp',[['gestor','Gestor: vê tudo, inclusive o Financeiro'],['funcionario','Funcionário: opera o dia a dia, sem Financeiro']],'gestor'))}<button class="btn" data-act="convidar">Enviar convite</button></div>${env?'<div><h2>Convites enviados</h2></div>'+env:''}`:`<button class="btn w2" data-act="sair">Sair desta propriedade</button>`)}
+  (dono?`<div class="c"><h2>Convidar uma pessoa</h2><div class="m">Digite o e-mail Google que a pessoa usa no app. Ela vê o convite ao entrar e escolhe aceitar ou recusar.</div>${inp('ce','','type="email" inputmode="email" autocapitalize="none" placeholder="email@gmail.com"')}${field('cp','Papel',selH('cp',[['gestor','Gestor: vê tudo, inclusive o Financeiro'],['funcionario','Funcionário: opera o dia a dia, sem Financeiro']],'gestor'))}<button class="btn" data-act="convidar">Enviar convite</button></div><div class="c"><h2>Criar acesso com usuário e senha</h2><div class="m">Para quem não tem conta Google. Você escolhe o usuário e a senha e passa para a pessoa. Se ela esquecer a senha, crie um acesso novo e remova o antigo.</div>${field('un','Nome da pessoa',inp('un','','placeholder="ex.: Maria"'))}${field('uu','Usuário',inp('uu','','autocapitalize="none" autocomplete="off" placeholder="ex.: maria"'))}${field('up','Senha (mínimo 6 caracteres)',inp('up','','type="text" autocomplete="new-password" autocapitalize="none"'))}${field('upp','Papel',selH('upp',[['gestor','Gestor: vê tudo, inclusive o Financeiro'],['funcionario','Funcionário: opera o dia a dia, sem Financeiro']],'gestor'))}<button class="btn" data-act="usrcriar">Criar acesso</button></div>${env?'<div><h2>Convites enviados</h2></div>'+env:''}`:`<button class="btn w2" data-act="sair">Sair desta propriedade</button>`)}
 function vProps(){
   return `${back('home')}<h1>Minhas propriedades</h1><div class="m">Cada propriedade tem seus próprios canteiros, ferramentas, paiol e tanques.</div>${cardConv()}`+
   props.map(p=>`<div class="c"><div class="r"><div class="f1"><h2>${esc(p.nome)}</h2><div class="m">${esc(p.tipo||'Sítio')}${p.cidade?' · '+esc(p.cidade):''} · ${p.donoUid===user.uid?'dono':'membro'}</div></div>${p.id===sid?'<span class="t">Ativa</span>':''}</div>${p.id===sid?`<div class="g"><button class="btn w2 sm" data-act="renomear">Renomear</button><button class="btn w2 sm" data-go="membros">Membros</button></div>${p.donoUid===user.uid?`<button class="btn w2 sm" data-act="propexcluir" style="color:#9B3B2E">Excluir propriedade</button>`:''}`:`<button class="btn sm" data-act="trocar" data-id="${p.id}">Abrir esta propriedade</button>`}</div>`).join('')+
@@ -1067,6 +1188,35 @@ document.addEventListener('click',async e=>{
   const a=el.dataset.act,id=el.dataset.id;
   try{
     if(a==='login')await signInWithPopup(auth,new GoogleAuthProvider());
+    else if(a==='loginusr'){
+      const u=usrLimpo(val('lu')),pw=val('lp');
+      if(!u||!pw){toast('Digite o usuário e a senha');return}
+      el.disabled=true;
+      try{await signInWithEmailAndPassword(auth,usrEmail(u),pw)}catch(er){el.disabled=false;toast(ERR_AUTH[er.code]||'Não consegui entrar');return}}
+    else if(a==='usrcriar'){
+      const nome=val('un').trim(),u=usrLimpo(val('uu')),pw=val('up'),papel=val('upp')==='funcionario'?'funcionario':'gestor';
+      if(!nome){toast('Digite o nome da pessoa');return}
+      if(!/^[a-z0-9._-]{3,30}$/.test(u)){toast('Usuário: de 3 a 30 letras ou números, sem espaço');return}
+      if(pw.length<6){toast('A senha precisa ter pelo menos 6 caracteres');return}
+      el.disabled=true;toast('Criando acesso…');
+      const {cadAuth,cadDb}=cadastro();let uid;
+      try{
+        const cr=await createUserWithEmailAndPassword(cadAuth,usrEmail(u),pw);uid=cr.user.uid;
+        await updateProfile(cr.user,{displayName:nome});
+        await setDoc(doc(cadDb,'users',uid),{sitioId:sid},{merge:true});
+      }catch(er){el.disabled=false;try{await signOut(cadAuth)}catch(e2){}toast(ERR_AUTH[er.code]||'Não consegui criar o acesso');return}
+      try{await signOut(cadAuth)}catch(e2){}
+      await updateDoc(doc(db,'sitios',sid),{memberUids:arrayUnion(uid),['membrosInfo.'+uid]:{nome,email:usrEmail(u),papel}});
+      alert('Acesso criado para '+nome+'.\n\nUsuário: '+u+'\nSenha: '+pw+'\n\nPasse esses dados para a pessoa. Ela entra em "Entrar com usuário e senha".');
+      render();toast('Acesso criado')}
+    else if(a==='trocarsenha'){
+      const at=val('sa'),nv=val('sn'),cf=val('sc');
+      if(nv.length<6){toast('A senha nova precisa ter pelo menos 6 caracteres');return}
+      if(nv!==cf){toast('A confirmação não bate com a senha nova');return}
+      el.disabled=true;
+      try{await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,at));await updatePassword(auth.currentUser,nv)}
+      catch(er){el.disabled=false;toast(ERR_AUTH[er.code]||'Não consegui trocar a senha');return}
+      render();toast('Senha trocada')}
     else if(a==='logout')await signOut(auth);
     else if(a==='limparlocal'){if(confirm('Sair e apagar tudo o que ficou guardado neste aparelho? Seus dados na nuvem continuam salvos.'))await limparLocal()}
     else if(a==='apagarconta')await apagarConta();
@@ -1157,6 +1307,7 @@ document.addEventListener('click',async e=>{
     else if(a==='convidar'){
       const em=val('ce').trim().toLowerCase();
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Digite um e-mail válido');return}
+      if(ehUsr(em)){toast('Para acesso por usuário, use "Criar acesso com usuário e senha"');return}
       if(em===(user.email||'').toLowerCase()||Object.values(sitio.membrosInfo||{}).some(i=>i.email===em)){toast('Essa pessoa já participa da propriedade');return}
       await setDoc(doc(db,'convites',sid+'_'+em),{sitioId:sid,sitioNome:sitio.nome||'',deUid:user.uid,deNome:user.displayName||'',deEmail:(user.email||'').toLowerCase(),paraEmail:em,papel:val('cp')==='funcionario'?'funcionario':'gestor',status:'pendente',criadoEm:Date.now()});
       render();toast('Convite enviado. A pessoa precisa entrar no app com esse e-mail')}
@@ -1278,6 +1429,10 @@ document.addEventListener('input',e=>{
   else if(id==='planta'||id==='nome'||id==='te'||id==='ms'){prev();if(id==='ms')modPre(e.target.value);else if(id==='planta'){const f=fichaDe(e.target.value),p=presetFor(e.target.value);if(f&&f.h){$('#rd').value=f.h.r;$('#cd').value=f.h.c}else if(p){$('#rd').value=p.r;$('#cd').value=p.c}}}
 });
 
+document.addEventListener('change',e=>{const id=e.target.id;
+  if(id==='st')agroPre();
+  else if(id==='ae'){const v=e.target.value.trim(),sl=$('#aes');if(v&&sl&&fichaDe(v))sl.value=estDe(v)}});
+document.addEventListener('input',e=>{if(e.target.id==='ae'){const v=e.target.value.trim(),sl=$('#aes');if(v&&sl&&fichaDe(v))sl.value=estDe(v)}});
 /* ---------- backup ---------- */
 async function apagarSitio(id){
   for(const n of SUBS){for(let i=0;i<500;i++){
@@ -1296,7 +1451,10 @@ async function limparLocal(){
 async function apagarConta(){
   const t=prompt('Isso apaga a sua conta e TODOS os dados das propriedades das quais você é dono. Não dá para desfazer.\nBaixe um backup antes. Para confirmar, digite APAGAR:');
   if((t||'').trim().toUpperCase()!=='APAGAR'){toast('Cancelado');return}
-  try{await reauthenticateWithPopup(auth.currentUser,new GoogleAuthProvider())}catch(e){toast('Não consegui confirmar o seu login');return}
+  try{
+    if(ehUsr(auth.currentUser.email)){const pw=prompt('Digite a sua senha para confirmar:');if(!pw){toast('Cancelado');return}
+      await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,pw))}
+    else await reauthenticateWithPopup(auth.currentUser,new GoogleAuthProvider())}catch(e){toast('Não consegui confirmar o seu login');return}
   toast('Apagando…');
   try{
     const uid=user.uid,meus=[...props],rec=[...convRec];
@@ -1353,7 +1511,7 @@ onAuthStateChanged(auth,async u=>{
       await setDoc(uref,{sitioId:r.id},{merge:true});id=r.id;
     }
     unsubs.push(onSnapshot(query(collection(db,'sitios'),where('memberUids','array-contains',u.uid)),s=>{props=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.criadoEm-b.criadoEm);refresh()},falha));
-    if(u.email)unsubs.push(onSnapshot(query(collection(db,'convites'),where('paraEmail','==',u.email.toLowerCase())),s=>{convRec=s.docs.map(d=>({id:d.id,...d.data()})).filter(c=>c.status==='pendente');refresh()},()=>{}));
+    if(u.email&&!ehUsr(u.email))unsubs.push(onSnapshot(query(collection(db,'convites'),where('paraEmail','==',u.email.toLowerCase())),s=>{convRec=s.docs.map(d=>({id:d.id,...d.data()})).filter(c=>c.status==='pendente');refresh()},()=>{}));
     abrirSitio(id);
   }catch(err){falha(err)}
 });
