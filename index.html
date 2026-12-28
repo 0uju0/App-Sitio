@@ -37,6 +37,7 @@ label{font-size:13.5px;color:#5E6F60;display:block;margin-bottom:4px}
 .form{border-top:5px solid #6E9A5A}.opts{display:flex;flex-direction:column}.opt{display:flex;gap:12px;align-items:center;min-height:44px;padding:4px;cursor:pointer;font-size:15px}.opt input{width:22px;height:22px;accent-color:#3F7A47;flex:none}
 .chk{cursor:pointer}.chk input{width:26px;height:26px;accent-color:#3F7A47;flex:none}
 nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(430px,100%);height:calc(62px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:rgba(255,254,251,.97);border-top:1px solid #DDE6D2;display:flex;justify-content:space-around;align-items:center}
+nav[hidden]{display:none}
 nav button{background:none;border:0;color:#667A68;font:500 12.5px Inter,sans-serif;padding:14px 8px;cursor:pointer;border-bottom:2px solid transparent}
 nav button.on{color:#1F3B2B;font-weight:700;border-bottom-color:#4F8A4B}nav button.off{opacity:.45}
 .h{display:flex;justify-content:center}.fl{animation:f 5s ease-in-out infinite}
@@ -1165,6 +1166,13 @@ function cardResumo(){
 
 const VIEWS={mod:vMod,modnovo:vModNovo,moddet:vModDet,membros:vMembros,fin:vFin,finnovo:vFinNovo,funcs:vFuncs,funcnovo:vFuncNovo,funcdet:vFuncDet,finres:vFinRes,finresdet:vFinResDet,peixes:vPeixes,tqnovo:vTqNovo,tqdet:vTqDet,agua:vAgua,manejo:vManejo,graficos:vGraficos,lote:vLote,equip:vEquip,regras:vRegras,alertas:vAlertas,conf:vConf,rels:vRels,reldet:vRelDet,perfil:vPerfil,props:vProps,propnovo:vPropNovo,home:vHome,hortas:vHortas,novo:vNovo,detalhe:vDetalhe,oficina:vOficina,ofnovo:vOfNovo,ofdet:vOfDet,paiol:vPaiol,panovo:vPaNovo,padet:vPaDet};
 const AREA={mod:'home',modnovo:'home',moddet:'home',membros:'home',fin:'home',finnovo:'home',funcs:'home',funcnovo:'home',funcdet:'home',finres:'home',finresdet:'home',peixes:'peixes',tqnovo:'peixes',tqdet:'peixes',agua:'peixes',manejo:'peixes',graficos:'peixes',lote:'peixes',equip:'peixes',regras:'peixes',alertas:'peixes',conf:'oficina',rels:'oficina',reldet:'oficina',perfil:'home',props:'home',propnovo:'home',home:'home',hortas:'hortas',novo:'hortas',detalhe:'hortas',oficina:'oficina',ofnovo:'oficina',ofdet:'oficina',paiol:'paiol',panovo:'paiol',padet:'paiol'};
+// endereço com #area=<nome> abre direto numa área (é assim que o NEXUS chega aqui)
+const MODAREAS=['mudario','pomar','fungos','aves','agro'],TELAS=['home','hortas','peixes','oficina','paiol'];
+function irParaArea(){
+  const a=new URLSearchParams(location.hash.slice(1)).get('area');
+  if(MODAREAS.includes(a)){modSel=a;view='mod'}else if(TELAS.includes(a))view=a;else return false;
+  return true}
+addEventListener('hashchange',()=>{if(user&&sid&&irParaArea()){render();scrollTo(0,0)}});
 let lastView=null;
 function render(){
   const app=$('#app'),nav=$('#nav'),y=lastView===view?window.scrollY:0;
@@ -1498,7 +1506,7 @@ function abrirSitio(id){
 }
 onAuthStateChanged(auth,async u=>{
   unsubs.forEach(f=>f());unsubs=[];dataUnsubs.forEach(f=>f());dataUnsubs=[];
-  user=u;authReady=true;holos={};sid=null;sitio=null;props=[];convRec=[];convEnv=[];cants=[];fers=[];itens=[];movs=[];erroDb='';view='home';render();
+  user=u;authReady=true;holos={};sid=null;sitio=null;props=[];convRec=[];convEnv=[];cants=[];fers=[];itens=[];movs=[];erroDb='';view='home';irParaArea();render();
   if(!u)return;
   try{
     const uref=doc(db,'users',u.uid);let id=(await getDoc(uref)).data()?.sitioId;
